@@ -1,0 +1,32 @@
+[
+  {
+    "timestamp": "2026-05-18T13:56:55.905370",
+    "original_query": "softmax CUDA kernel optimization",
+    "rewritten_query": "CUDA softmax kernel optimization online softmax algorithm single-pass numerically stable warp-level reduction __shfl_down_sync",
+    "report_summary": "# 算子分析报告：Online Softmax CUDA Kernel\n\n---\n\n## 一、检索到的实现\n\n### 实现 1: Online Single-Pass Warp-Level Batch Softmax（GitHub — ziliangpeng/cyborg）\n\n- **来源**: https://github.com/ziliangpeng/cyborg/blob/92c4d95d145d876d0d378fc40c6cae06f2d3f98b/cuda/batch_softmax/batch_softmax_online_warp.cu\n- **并行策略**: 每个 block（恰好一个 warp，32 线程）负责一行；线程以 `stride=32` 步进扫描行元素，**单遍（single-pass）** 同时更新 `(max, sum)` pair；扫描结束后用 `__shfl_down_sync` 做 warp-level reduction 合并各线程持有的 `(max, sum)` 对；lane 0 将全局 `(max, sum)` 广播给全 warp；第二遍对行数据做 normalize 写出结果\n- **内存优化**: 全程 register-only（无 shared memory）；`__shfl_down_sync` 直接在 warp 内交换寄存"
+  },
+  {
+    "timestamp": "2026-05-18T14:00:56.496313",
+    "original_query": "what about the backward pass?",
+    "rewritten_query": "CUDA softmax backward pass kernel implementation gradient computation `dL/dx` Jacobian vector product efficient warp reduction",
+    "report_summary": "# 算子分析报告：Softmax Backward Pass CUDA Kernel\n\n---\n\n## 一、检索到的实现\n\n### 实现 1: CudaTransformer — Warp-per-Row FP32/FP16/BF16 Backward（GitHub）\n\n- **来源**: https://github.com/EgorProkopov/CudaTransformer/blob/30afcb885419c8f727e644f760aa55c3688f2da4/src/cuda_kernels/softmax_kernels.cu\n- **并行策略**: Warp-per-row（每个 warp 负责一行），lane 以 `stride=warpSize` 遍历列；两级 reduction：warp 内 `__shfl_down_sync` 求 `dot(y, dL/dy)`，再 lane 0 广播；支持 FP16/BF16 输入 + FP32 内部累加\n- **内存优化**: `__restrict__` 指针消除 aliasing；使用 `__activemask()` 而非硬编码 `0xffffffff` 以正确处理不完整 warp；行偏移预计算避免重复乘法；无 shared memory（全寄存器路径）\n- **关键代码片段**（forward helper "
+  },
+  {
+    "timestamp": "2026-05-18T14:13:47.291486",
+    "original_query": "softmax CUDA kernel optimization",
+    "rewritten_query": "CUDA softmax kernel optimization online softmax algorithm single-pass numerically stable warp-level reduction __shfl_down_sync",
+    "report_summary": "# 算子分析报告：Online Softmax CUDA Kernel（单遍数值稳定算法 + Warp-Level Reduction）\n\n---\n\n## 一、检索到的实现\n\n### 实现 1: cyborg — Online Multi-Warp Batch Softmax with Vectorized Loads（GitHub）\n\n- **来源**: https://github.com/ziliangpeng/cyborg/blob/92c4d95d145d876d0d378fc40c6cae06f2d3f98b/cuda/batch_softmax/batch_softmax_online_multi_warp.cu\n- **并行策略**: One block per row；每个 block 包含多个 warp（`WARPS_PER_BLOCK` 模板参数可调）；每线程以 `stride = BLOCK_SIZE` 步进扫描行元素，**单遍（single-pass）** 同时维护本地 `(max, sum)` pair；Phase 2 用 `__shfl_down_sync` 做 warp 内 reduction；Phase 3 通过 shared memory 做跨 warp reduction；Phase 4 归一化写出结果\n- **内存优化**: 支持 vecto"
+  },
+  {
+    "timestamp": "2026-05-18T14:26:00.369485",
+    "original_query": "Can you help me find similar projects on CUDA kernel agentic RAG in github?",
+    "rewritten_query": "CUDA kernel optimization agentic RAG retrieval-augmented generation GPU-accelerated vector search GitHub",
+    "report_summary": "# 研究分析报告：CUDA Kernel Optimization for Agentic RAG & GPU-Accelerated Vector Search\n\n## 一、检索到的资料\n\n### 资料 1: CAGRA — 高并行图构建与GPU近似最近邻搜索论文 (Paper / arXiv)\n- **来源**: https://arxiv.org/pdf/2308.15136\n- **核心内容**: NVIDIA 提出的 CAGRA（CUDA ANNS Graph）算法，专为 GPU 优化的图结构 ANN 搜索，涵盖 single-CTA 与 multi-CTA 两套 CUDA kernel 实现策略、warp splitting、forgettable hash table 等关键优化技术\n- **关键片段**:\n```\n• We provide a search implementation optimized for GPU, which is designed to gain\n  high throughput in both single and large-batch queries.\n  We harness software warp splitting and forgettable hash table management\n  to utilize th"
+  },
+  {
+    "timestamp": "2026-05-18T15:07:30.329316",
+    "original_query": "softmax CUDA kernel optimization",
+    "rewritten_query": "CUDA softmax kernel optimization coalesced global memory access warp-level reduction shared memory tiling float4 vectorized loads",
+    "report_summary": "# 算子分析报告：CUDA Softmax Kernel 优化（Coalesced Memory Access + Float4 Vectorized Loads + Shared Memory Tiling + Warp-Level Reduction）\n\n---\n\n## 一、检索到的实现\n\n### 实现 1: cuPilot-Kernels — Float4 向量化 + Warp/Block 两级 Reduction（GitHub）\n\n- **来源**: https://github.com/champloo2878/cuPilot-Kernels/blob/09caecd5b79e541653aba3ed29cd069009b9b9cf/kernels/23_Softmax_best_kernel.cu\n- **并行策略**: One block per row；每线程以 stride=blockDim.x 步进扫描行元素；先做 warp-level `__shfl_down_sync` 折半 reduction，再通过 shared memory 将各 warp 局部结果汇入第一个 warp 完成 block-level reduction；Pass1 求 max，Pass2 求 sum_exp，Pass3 normalize\n- **内存优化**: `float4` 向量"
+  }
+]
